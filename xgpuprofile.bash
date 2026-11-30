@@ -3,7 +3,7 @@
 _xgpuprofile()
 {
 	local cur prev w acted=0
-	local actions="--status --mode --once --refresh --restart-x"
+	local actions="--status --mode --once --refresh --restart-x --drm-devices"
 	local opts="--config --dry-run --verbose --version --help"
 
 	cur=${COMP_WORDS[COMP_CWORD]}

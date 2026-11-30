@@ -92,6 +92,25 @@ xgpuprofile --refresh --dry-run  # the decision, no root, changes nothing
 mismatch is visible rather than silent — that's the case where the hardware
 changed after you logged in.
 
+## Wayland
+
+The same mode and rule work for Wayland compositors, which take the GPU
+choice as a device list at startup instead of an Xorg fragment.
+`--drm-devices` prints it, the chosen GPU first, without root or writing
+anything:
+
+```sh
+#!/bin/sh
+# session launcher, e.g. the Exec= of your compositor's .desktop file
+devs=$(xgpuprofile --drm-devices) && export WLR_DRM_DEVICES="$devs" AQ_DRM_DEVICES="$devs"
+exec dwl
+```
+
+`WLR_DRM_DEVICES` is read by wlroots compositors (dwl, sway),
+`AQ_DRM_DEVICES` by Hyprland. Both GPUs are always listed, so displays wired
+to either keep working; only which one renders changes. The boot service is
+not involved.
+
 ## Limitation
 
 A decision is only made when Xorg starts. Plugging a display in mid-session

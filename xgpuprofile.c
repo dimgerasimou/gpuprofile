@@ -17,6 +17,9 @@
  * no session is torn down, no modules unloaded, at the cost of the GPU
  * assignment being tied to life of the X server.
  *
+ * Wayland compositors take the same decision as a device list instead
+ * (WLR_DRM_DEVICES, AQ_DRM_DEVICES), which --drm-devices prints.
+ *
  * To understand everything, start reading main().
  */
 
@@ -96,6 +99,7 @@ typedef struct {
 
 	/* leaving this out entirely turns the internal display off. */
 	char igpu_busid[STRMAX];
+	char igpu_slot[SLOTMAX];
 	int igpu_found;
 } Gpu;
 
@@ -127,6 +131,7 @@ static int detect_gpu(Gpu *gpu);
 static int detect_ac(void);
 static int is_pci_slot(const char *s);
 static int connector_slot(const char *conn_dir, char *slot, size_t slotsz);
+static int drm_node(const char *slot, char *node, size_t nodesz);
 static int count_external(const char *slot);
 static int count_external_xrandr(void);
 
@@ -142,6 +147,7 @@ static int gpu_suspended(const Gpu *gpu);
 static int evaluate(const Config *cfg, Gpu *gpu, int *ac, int *ext, int probe);
 static int act_refresh(const Config *cfg, int dry_run);
 static int act_status(const Config *cfg, const char *path);
+static int act_drm_devices(const Config *cfg);
 static int act_restart_x(const Config *cfg);
 static int act_mode(Config *cfg, const char *path, const char *want);
 static int act_once(const Config *cfg, const char *want);
@@ -468,6 +474,7 @@ detect_gpu(Gpu *gpu)
 			if (sscanf(de->d_name, "%*x:%x:%x.%x", &bus, &dev, &func) == 3) {
 				snprintf(gpu->igpu_busid, sizeof(gpu->igpu_busid),
 				         "PCI:%u:%u:%u", bus, dev, func);
+				copy_str(gpu->igpu_slot, sizeof(gpu->igpu_slot), de->d_name);
 				gpu->igpu_found = 1;
 			}
 			continue;
@@ -587,6 +594,37 @@ connector_slot(const char *conn_dir, char *slot, size_t slotsz)
 		return -1;
 
 	return copy_str(slot, slotsz, found);
+}
+
+/* The card node ("/dev/dri/cardN") of PCI device 'slot'. Numbering can
+ * change between boots, so it is looked up each time. */
+static int
+drm_node(const char *slot, char *node, size_t nodesz)
+{
+	DIR *d;
+	const struct dirent *de;
+	int ret = -1;
+
+	if (!(d = opendir(SYS_DRM_DIR)))
+		return -1;
+
+	while ((de = readdir(d))) {
+		char card[PATH_MAX], owner[SLOTMAX];
+
+		if (strncmp(de->d_name, "card", 4) || strchr(de->d_name, '-'))
+			continue;
+		if (joinpath(card, sizeof(card), SYS_DRM_DIR, de->d_name) < 0)
+			continue;
+		if (connector_slot(card, owner, sizeof(owner)) < 0 || strcmp(owner, slot))
+			continue;
+
+		if (snprintf(node, nodesz, "/dev/dri/%s", de->d_name) < (int)nodesz)
+			ret = 0;
+		break;
+	}
+	closedir(d);
+
+	return ret;
 }
 
 static int
@@ -971,6 +1009,41 @@ act_refresh(const Config *cfg, int dry_run)
 	return snippet_remove();
 }
 
+/*
+ * Prints the DRM device list for a wlroots or aquamarine compositor, the
+ * GPU to render on first. Probes like --refresh: before the compositor
+ * runs, the dGPU may be suspended with a display plugged in.
+ */
+static int
+act_drm_devices(const Config *cfg)
+{
+	char dnode[PATH_MAX], inode[PATH_MAX];
+	Gpu gpu;
+	int ac, ext, engage;
+
+	engage = evaluate(cfg, &gpu, &ac, &ext, 1);
+
+	if (!gpu.found || !gpu.igpu_found) {
+		warn_("needs both an integrated and a discrete GPU");
+		return 1;
+	}
+	if (drm_node(gpu.slot, dnode, sizeof(dnode)) < 0
+	    || drm_node(gpu.igpu_slot, inode, sizeof(inode)) < 0) {
+		warn_("no DRM card node for one of the GPUs");
+		return 1;
+	}
+
+	vinfo("mode=%s rule=%s ac=%d external=%d -> %s", mode_name(cfg->mode),
+	      rule_name(cfg->rule), ac, ext, engage > 0 ? "dgpu" : "hybrid");
+
+	if (engage > 0)
+		printf("%s:%s\n", dnode, inode);
+	else
+		printf("%s:%s\n", inode, dnode);
+
+	return 0;
+}
+
 static int
 act_status(const Config *cfg, const char *path)
 {
@@ -1196,6 +1269,9 @@ usage(void)
 "                        fragment (this is what runs at boot)\n"
 "  --restart-x           Restart the display manager so a staged change\n"
 "                        applies now, ending the current session\n"
+"  --drm-devices         Print the GPU device list for a Wayland compositor\n"
+"                        (WLR_DRM_DEVICES, AQ_DRM_DEVICES), the chosen GPU\n"
+"                        first; follows the saved mode and rule, no root\n"
 "\n"
 "Options:\n"
 "  --config PATH         Use a different configuration file\n"
@@ -1207,12 +1283,13 @@ usage(void)
 "Examples:\n"
 "  sudo %s --mode auto        Follow the rule from now on\n"
 "  sudo %s --once dgpu        Use the discrete GPU for this session only\n"
-"  %s --refresh --dry-run     See what would be chosen, changing nothing\n",
-	       prog, prog, prog, prog);
+"  %s --refresh --dry-run     See what would be chosen, changing nothing\n"
+"  export WLR_DRM_DEVICES=\"$(%s --drm-devices)\"\n",
+	       prog, prog, prog, prog, prog);
 }
 
 enum {
-	OPT_STATUS = 1000, OPT_REFRESH, OPT_MODE, OPT_ONCE, OPT_RESTART_X,
+	OPT_STATUS = 1000, OPT_REFRESH, OPT_MODE, OPT_ONCE, OPT_RESTART_X, OPT_DRM_DEVICES,
 	OPT_CONFIG, OPT_DRY_RUN, OPT_VERBOSE, OPT_VERSION, OPT_HELP,
 };
 
@@ -1225,6 +1302,7 @@ main(int argc, char *argv[])
 		{ "mode",      required_argument, 0, OPT_MODE      },
 		{ "once",      required_argument, 0, OPT_ONCE      },
 		{ "restart-x", no_argument,       0, OPT_RESTART_X },
+		{ "drm-devices", no_argument,     0, OPT_DRM_DEVICES },
 		{ "config",    required_argument, 0, OPT_CONFIG    },
 		{ "dry-run",   no_argument,       0, OPT_DRY_RUN   },
 		{ "verbose",   no_argument,       0, OPT_VERBOSE   },
@@ -1240,7 +1318,7 @@ main(int argc, char *argv[])
 
 	while ((opt = getopt_long(argc, argv, "", longopts, NULL)) != -1) {
 		switch (opt) {
-		case OPT_STATUS: case OPT_REFRESH: case OPT_RESTART_X:
+		case OPT_STATUS: case OPT_REFRESH: case OPT_RESTART_X: case OPT_DRM_DEVICES:
 			nactions++;
 			action = opt;
 			break;
@@ -1296,6 +1374,9 @@ main(int argc, char *argv[])
 
 	case OPT_RESTART_X:
 		return act_restart_x(&cfg);
+
+	case OPT_DRM_DEVICES:
+		return act_drm_devices(&cfg);
 
 	default:
 		return act_status(&cfg, path);

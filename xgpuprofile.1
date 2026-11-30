@@ -10,6 +10,7 @@ xgpuprofile \- choose which GPU drives the X display
 .IR MODE ]
 .RB [ \-\-refresh ]
 .RB [ \-\-restart\-x ]
+.RB [ \-\-drm\-devices ]
 .RB [ \-\-config
 .IR PATH ]
 .RB [ \-\-dry\-run ]
@@ -84,6 +85,19 @@ after the hardware or the configuration has changed mid\-session.
 .B \-\-restart\-x
 Restart the display manager so a staged change applies immediately. Ends
 the current session, and asks for confirmation first.
+.TP
+.B \-\-drm\-devices
+Print the GPU device list a Wayland compositor takes in
+.B WLR_DRM_DEVICES
+(wlroots: dwl, sway) or
+.B AQ_DRM_DEVICES
+(Hyprland), with the GPU the saved mode and rule choose first, e.g.
+.IR /dev/dri/card1:/dev/dri/card0 .
+Both GPUs are listed so the displays wired to either keep working. Needs no
+root and writes nothing; run it from the script that starts the compositor.
+Card numbers are looked up each time, so they may differ between boots.
+.B \-\-once
+does not apply here; the compositor only reads the list when it starts.
 
 .SH OPTIONS
 .TP
@@ -188,6 +202,16 @@ See what would be chosen, changing nothing:
 .RS
 .nf
 xgpuprofile \-\-refresh \-\-dry\-run
+.fi
+.RE
+
+.PP
+Start dwl on the GPU the rule chooses:
+.PP
+.RS
+.nf
+devs=$(xgpuprofile \-\-drm\-devices) && export WLR_DRM_DEVICES="$devs"
+exec dwl
 .fi
 .RE
 
