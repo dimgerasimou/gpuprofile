@@ -1,0 +1,5 @@
+# Lets the members of @GROUP@ stage a GPU for the next login without a
+# password. sudo matches the arguments exactly, so mode, refresh and restart
+# still ask for one. Installed by `make install-sudoers`.
+%@GROUP@ ALL=(root) NOPASSWD: @BINDIR@/gpuprofile once hybrid, \
+	@BINDIR@/gpuprofile once dgpu

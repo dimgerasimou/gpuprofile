@@ -43,6 +43,16 @@ sudo systemctl enable gpuprofile.service
 
 Bash and zsh completions are installed alongside the binary.
 
+To run `once hybrid` and `once dgpu` without a password, e.g. from a status
+bar menu, install the sudoers rule for a group, `wheel` by default:
+
+```bash
+sudo make install-sudoers                   # or SUDOGROUP=video, say
+```
+
+It is checked with `visudo` before it is installed, and covers only those two
+commands; `make uninstall` removes it.
+
 Upgrading from `xgpuprofile`: the options became commands (`--mode auto` is
 now `mode auto`, `--restart-x` is `restart`), and every file was renamed.
 Remove the old binary, service, config, man page, completions and

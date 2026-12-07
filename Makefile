@@ -54,6 +54,16 @@ install: $(TARGET)
 	@echo "    sudo systemctl enable $(BIN).service"
 	@echo "    sudo $(BIN) mode auto"
 
+# Optional: who may run `gpuprofile once` without a password.
+SUDOGROUP ?= wheel
+SUDOERSDIR ?= /etc/sudoers.d
+
+install-sudoers: | $(BUILD)
+	sed -e "s|@BINDIR@|$(PREFIX)/bin|g" -e "s|@GROUP@|$(SUDOGROUP)|g" \
+		< $(BIN).sudoers > $(BUILD)/$(BIN).sudoers
+	visudo -cf $(BUILD)/$(BIN).sudoers
+	install -Dm440 $(BUILD)/$(BIN).sudoers $(DESTDIR)$(SUDOERSDIR)/$(BIN)
+
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/$(BIN)
 	rm -f $(DESTDIR)$(SYSTEMDDIR)/$(BIN).service
@@ -61,6 +71,7 @@ uninstall:
 	rm -f $(DESTDIR)$(MANPREFIX)/man1/$(BIN).1
 	rm -f $(DESTDIR)$(BASHCOMPDIR)/$(BIN)
 	rm -f $(DESTDIR)$(ZSHCOMPDIR)/_$(BIN)
+	rm -f $(DESTDIR)$(SUDOERSDIR)/$(BIN)
 	@echo "Removed. Config left at $(SYSCONFDIR)/$(BIN).conf"
 
-.PHONY: all clean install uninstall
+.PHONY: all clean install install-sudoers uninstall
