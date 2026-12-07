@@ -1,0 +1,18 @@
+[Unit]
+Description=Choose the GPU layout before the display session starts
+Documentation=man:gpuprofile(1)
+# Display managers and gettys wait for systemd-user-sessions.service before
+# letting anyone log in, so ordering before it covers those that do not
+# install the display-manager.service alias, ly@tty2.service among them.
+Before=display-manager.service systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Short delay a blunt but reliable way to ensure external displays are
+# initialized properly.
+ExecStartPre=/bin/sleep 2
+ExecStart=@BINDIR@/gpuprofile refresh
+
+[Install]
+WantedBy=multi-user.target

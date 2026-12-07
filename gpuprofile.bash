@@ -1,10 +1,10 @@
-# bash completion for xgpuprofile
+# bash completion for gpuprofile
 
-_xgpuprofile()
+_gpuprofile()
 {
-	local cur prev w acted=0
-	local actions="--status --mode --once --refresh --restart-x --drm-devices"
-	local opts="--config --dry-run --verbose --version --help"
+	local cur prev w i cmd=
+	local commands="status mode once refresh restart drm-devices"
+	local opts="--config --verbose --version --help"
 
 	cur=${COMP_WORDS[COMP_CWORD]}
 	prev=${COMP_WORDS[COMP_CWORD-1]}
@@ -17,10 +17,10 @@ _xgpuprofile()
 	fi
 
 	case $prev in
-	--mode)
+	mode)
 		COMPREPLY=($(compgen -W "hybrid auto dgpu" -- "$cur"))
 		return ;;
-	--once)
+	once)
 		COMPREPLY=($(compgen -W "hybrid dgpu" -- "$cur"))
 		return ;;
 	--config)
@@ -29,15 +29,21 @@ _xgpuprofile()
 		return ;;
 	esac
 
-	for w in "${COMP_WORDS[@]:1:COMP_CWORD-1}"; do
-		case " $actions " in *" $w "*) acted=1 ;; esac
+	for ((i = 1; i < COMP_CWORD; i++)); do
+		w=${COMP_WORDS[i]}
+		case " $commands " in *" $w "*) cmd=$w; break ;; esac
 	done
 
-	if ((acted)); then
+	case $cmd in
+	refresh) opts+=" --dry-run" ;;
+	status|"") opts+=" --porcelain" ;;
+	esac
+
+	if [[ -n $cmd || $cur == -* ]]; then
 		COMPREPLY=($(compgen -W "$opts" -- "$cur"))
 	else
-		COMPREPLY=($(compgen -W "$actions $opts" -- "$cur"))
+		COMPREPLY=($(compgen -W "$commands" -- "$cur"))
 	fi
 }
 
-complete -F _xgpuprofile xgpuprofile
+complete -F _gpuprofile gpuprofile

@@ -1,0 +1,262 @@
+.TH GPUPROFILE 1 "December 2026" "gpuprofile VERSION" "General Commands Manual"
+.SH NAME
+gpuprofile \- choose which GPU drives the display session
+.SH SYNOPSIS
+.B gpuprofile
+.RI [ options ]
+.RB [ status | refresh | restart | drm\-devices ]
+.br
+.B gpuprofile
+.RI [ options ]
+.RB { mode | once }
+.I MODE
+
+.SH DESCRIPTION
+On most laptops with hybrid graphics the external video outputs are wired
+to the discrete GPU. While the integrated GPU drives the session, high
+refresh rate and resolution monitors on those outputs lag. Handing the
+session to the discrete GPU resolves the problem.
+
+.PP
+The cost is that the discrete GPU can then never reach its deepest idle
+power state.
+
+.B gpuprofile
+resolves this by starting the session on the appropriate GPU, based on the
+current state of the laptop (AC power, external monitors).
+
+.PP
+Nothing is switched while a session is running. On X, Xorg fixes its GPU
+assignment when the server starts, so a change is only ever
+.I staged
+\- written to the fragment \- and takes effect the next time Xorg starts. A
+Wayland compositor takes the choice as a device list when it starts, from
+.BR "gpuprofile drm\-devices" .
+No kernel modules are unloaded and no session is torn down behind your
+back, which is where tools that switch live tend to hang or fail.
+
+.SH MODES
+.TP
+.B hybrid
+Keep the integrated GPU. The ordinary low\-power arrangement.
+.TP
+.B auto
+Decide with the rule from the configuration \- see
+.BR RULES .
+.TP
+.B dgpu
+Always hand the session to the discrete GPU.
+
+.SH COMMANDS
+.TP
+.B status
+Print the saved mode, a mode staged with
+.B once
+if any, what was detected, which GPU the running session uses, and whether
+that is the one the configuration now calls for. In a Wayland session that
+is the first device of
+.B AQ_DRM_DEVICES
+or
+.BR WLR_DRM_DEVICES ,
+which the compositor and everything it starts inherit; elsewhere it is the
+staged X layout. Needs no privileges and does not wake a suspended discrete
+GPU. This is the default.
+.TP
+.BI mode " MODE"
+Save
+.I MODE
+and stage the layout it implies, dropping a mode staged with
+.BR once .
+Persists across reboots.
+.TP
+.BI once " MODE"
+Stage
+.B dgpu
+or
+.B hybrid
+for X and for
+.BR drm\-devices ,
+ignoring the saved mode and rule, and write nothing to the configuration
+file. It lasts until the next
+.B refresh
+or reboot, and applies at the next login.
+.TP
+.B refresh
+Decide from the saved configuration, update the fragment and drop a mode
+staged with
+.BR once .
+This is what
+.B gpuprofile.service
+runs at boot; running it by hand is only needed to re\-stage after the
+hardware or the configuration has changed.
+.TP
+.B restart
+Restart the display manager so a staged change applies immediately. Ends
+the current session, and asks for confirmation first.
+.TP
+.B drm\-devices
+Print the GPU device list a Wayland compositor takes in
+.B WLR_DRM_DEVICES
+(wlroots: dwl, sway) or
+.B AQ_DRM_DEVICES
+(Hyprland), with the GPU the mode, or a mode staged with
+.BR once ,
+chooses first, e.g.
+.IR /dev/dri/card1:/dev/dri/card0 .
+Both GPUs are listed so the displays wired to either keep working. Needs no
+root and writes nothing; run it from the script that starts the compositor.
+Card numbers are looked up each time, so they may differ between boots.
+.PP
+.BR mode ,
+.BR once ,
+.B refresh
+and
+.B restart
+need root.
+
+.SH OPTIONS
+Options may come before or after the command.
+.TP
+.BI \-\-config " PATH"
+Use a different configuration file.
+.TP
+.B \-\-dry\-run
+With
+.BR refresh ,
+report the decision and change nothing. Needs no privileges.
+.TP
+.B \-\-porcelain
+With
+.BR status ,
+print
+.IB key = value
+lines for scripts:
+.BR mode ,
+.BR rule ,
+.BR once ,
+.BR power " (" mains ", " battery " or " none ),
+.B external
+(the count),
+.B dgpu
+and
+.B igpu
+(Xorg BusIDs),
+.BR session " (" wayland ", " x11 " or " none ),
+.BR running " and " wanted " (" dgpu " or " hybrid ),
+and
+.BR in_sync " (" yes " or " no ).
+A value that is unknown or unset is empty. New keys may be added; these
+keep their names and meanings.
+.TP
+.B \-\-verbose
+Explain each step on standard error.
+.TP
+.B \-\-version
+Print version and exit.
+.TP
+.B \-\-help
+Print a usage summary and exit.
+
+.SH RULES
+With
+.BR "mode = auto" ,
+the
+.B rule
+setting decides when to use the discrete GPU.
+.TP
+.B both
+On mains power and with an external display attached. The default.
+.TP
+.B either
+On mains power or with an external display attached.
+.TP
+.B ac
+On mains power, whatever is plugged in.
+.TP
+.B external
+With an external display attached, whatever the power source.
+.TP
+.B always
+Unconditionally, which is the same as
+.BR "mode = dgpu" .
+.PP
+A machine with no battery counts as being on mains.
+
+.SH DETECTION
+An external display is one connected to an output of the discrete GPU, read
+from the kernel's connector status in sysfs. Those are the displays that lag
+while the integrated GPU drives the session; one on an output of the
+integrated GPU does not, so it does not count. The count is the same at boot,
+in a session, on X and on Wayland.
+.B status
+does not count while the discrete GPU is suspended, as that would wake it.
+
+.PP
+The discrete GPU is the PCI display device the firmware did not mark
+.IR boot_vga ,
+and the integrated one is the device that carries that mark. The integrated
+GPU stays in the generated layout as an
+.B Inactive
+device, because the built\-in panel is wired to it and leaving it out turns
+the internal display off. Xorg BusIDs are emitted in decimal, though the
+sysfs slot names are hexadecimal, and driver names come from the bound
+kernel driver. All of these can be overridden in the configuration.
+
+.PP
+Internal panel types \- eDP, LVDS, DSI \- never count as external: on a
+hybrid laptop the built\-in panel can be reachable through the discrete GPU
+as well, and counting it would leave the external\-display condition
+permanently true.
+
+.SH FILES
+.TP
+.I /etc/gpuprofile.conf
+Configuration; every setting is documented in the file.
+.TP
+.I /etc/X11/xorg.conf.d/10-gpuprofile.conf
+The generated fragment. Written and removed automatically; edits are lost.
+.TP
+.I /run/gpuprofile\-once
+The mode staged with
+.BR once .
+
+.SH EXAMPLES
+.PP
+Follow the rule from now on:
+.PP
+.RS
+.nf
+sudo gpuprofile mode auto
+.fi
+.RE
+.PP
+Use the discrete GPU until the next reboot, with no monitor attached,
+without disturbing the saved configuration:
+.PP
+.RS
+.nf
+sudo gpuprofile once dgpu
+sudo gpuprofile restart
+.fi
+.RE
+.PP
+See what would be chosen, changing nothing:
+.PP
+.RS
+.nf
+gpuprofile refresh \-\-dry\-run
+.fi
+.RE
+
+.PP
+Start Hyprland or dwl on the GPU the rule chooses:
+.PP
+.RS
+.nf
+devs=$(gpuprofile drm\-devices) && export AQ_DRM_DEVICES="$devs" WLR_DRM_DEVICES="$devs"
+exec Hyprland
+.fi
+.RE
+
+.SH SEE ALSO
+.BR Xorg (1)

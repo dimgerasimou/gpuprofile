@@ -1,7 +1,7 @@
-# xgpuprofile
+# gpuprofile
 # See LICENSE file for copyright and license details.
 
-VERSION ?= 0.1.0
+VERSION ?= 0.2.0
 CC      ?= cc
 
 CFLAGS ?= -Os
@@ -20,8 +20,8 @@ SYSTEMDDIR  ?= ${PREFIX}/lib/systemd/system
 BASHCOMPDIR ?= ${PREFIX}/share/bash-completion/completions
 ZSHCOMPDIR  ?= ${PREFIX}/share/zsh/site-functions
 
-BIN    := xgpuprofile
-SRC    := xgpuprofile.c
+BIN    := gpuprofile
+SRC    := gpuprofile.c
 BUILD  := build
 TARGET := $(BUILD)/$(BIN)
 
@@ -52,7 +52,7 @@ install: $(TARGET)
 	@echo "Installed. Next:"
 	@echo "    sudo systemctl daemon-reload"
 	@echo "    sudo systemctl enable $(BIN).service"
-	@echo "    sudo $(BIN) --mode auto"
+	@echo "    sudo $(BIN) mode auto"
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/$(BIN)
