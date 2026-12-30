@@ -32,7 +32,10 @@ the graphics setup itself at all.
 
 ## Install
 
-To install, simply run:
+On Arch Linux it is in the AUR: `paru -S gpuprofile-git`. `cd arch && makepkg -fsi`
+packages this folder instead, with your own changes.
+
+Then enable the service as below. Anywhere else:
 
 ```bash
 make
@@ -52,6 +55,9 @@ sudo make install-sudoers                   # or SUDOGROUP=video, say
 
 It is checked with `visudo` before it is installed, and covers only those two
 commands; `make uninstall` removes it.
+
+The package has the rule for `wheel` in `/usr/share/doc/gpuprofile/sudoers`; copy it with
+`sudo install -m440 /usr/share/doc/gpuprofile/sudoers /etc/sudoers.d/gpuprofile`.
 
 Upgrading from `xgpuprofile`: the options became commands (`--mode auto` is
 now `mode auto`, `--restart-x` is `restart`), and every file was renamed.

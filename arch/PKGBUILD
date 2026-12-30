@@ -1,0 +1,14 @@
+# Packages the folder above as it is, with what isn't committed yet. The rest is
+# in aur/PKGBUILD, which packages what is on GitHub.
+
+source "$startdir/../aur/PKGBUILD"
+unset -f pkgver
+unset source sha256sums
+
+pkgver=r$(git -C "$startdir" rev-list --count HEAD).$(git -C "$startdir" rev-parse --short=7 HEAD)
+_pkgname=$startdir/..
+
+# what `make` built for /usr/local has other paths in it
+prepare() {
+	make -C "$_pkgname" clean
+}
